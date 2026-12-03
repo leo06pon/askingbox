@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { studentSupabase } from "@/lib/supabase-student";
 import { subscribeToPush } from "@/lib/push-client";
+
 type Question = {
   id: string;
   subject: string;
@@ -37,8 +37,8 @@ export default function Home() {
   const [error, setError] = useState("");
   const [pushSubscription, setPushSubscription] =
     useState<PushSubscriptionJSON | null>(null);
-
   const [pushMessage, setPushMessage] = useState("");
+
   async function loadQuestions() {
     setLoading(true);
     setError("");
@@ -79,7 +79,6 @@ export default function Home() {
 
       setPushSubscription(subscription);
       setPushMessage("通知を受け取る設定ができました。");
-
     } catch (error) {
       const message =
         error instanceof Error
@@ -185,31 +184,43 @@ export default function Home() {
           "質問データ保存：" + insertError.message
         );
       }
+
       // 質問の保存後に通知先を登録する
       if (notificationToken && pushSubscription) {
-        const response = await fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            subscription: pushSubscription,
-            questionId,
-            token: notificationToken,
-          }),
-        });
+        try {
+          const response = await fetch("/api/push/subscribe", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              subscription: pushSubscription,
+              questionId,
+              token: notificationToken,
+            }),
+          });
 
-        if (!response.ok) {
+          if (!response.ok) {
+            console.error(
+              "通知先の登録に失敗しました：",
+              await response.text()
+            );
+
+            setPushMessage(
+              "質問は投稿できましたが、回答通知の登録に失敗しました。"
+            );
+          } else {
+            setPushMessage("この質問への回答通知を登録しました。");
+          }
+        } catch (notificationError) {
           console.error(
             "通知先の登録に失敗しました：",
-            await response.text()
+            notificationError
           );
 
           setPushMessage(
             "質問は投稿できましたが、回答通知の登録に失敗しました。"
           );
-        } else {
-          setPushMessage("この質問への回答通知を登録しました。");
         }
       }
 
@@ -224,10 +235,12 @@ export default function Home() {
         fileInput.value = "";
       }
 
-      alert("質問を投稿しました！");
+      alert(
+        "質問を投稿しました！\n\n通知が届かない場合があるので、こまめに回答が来ているか確認してください。"
+      );
+
       setTab("list");
       await loadQuestions();
-
     } catch (error) {
       const message =
         error instanceof Error
@@ -235,7 +248,6 @@ export default function Home() {
           : "不明なエラー";
 
       alert("投稿に失敗しました：" + message);
-
     } finally {
       setLoading(false);
     }
@@ -274,7 +286,6 @@ export default function Home() {
       </header>
 
       <div className="mx-auto max-w-3xl px-5 py-8">
-
         <div className="mb-7 grid grid-cols-3 gap-2">
           <button
             onClick={() => setTab("post")}
@@ -313,7 +324,6 @@ export default function Home() {
 
         {tab === "post" && (
           <section className="rounded-2xl bg-white p-6 shadow-sm">
-
             <h2 className="mb-2 text-xl font-bold">
               質問を投稿する
             </h2>
@@ -321,32 +331,32 @@ export default function Home() {
             <p className="mb-6 text-sm text-slate-500">
               名前を入力する必要はありません。
             </p>
+
             <div className="mb-6 rounded-xl bg-blue-50 p-4">
-            <p className="mb-2 font-bold text-blue-900">
-              回答通知の設定
-            </p>
-
-            <p className="mb-3 text-sm text-blue-800">
-              先生から回答が届いたときに、この端末で通知を受け取れます。
-            </p>
-
-            <button
-              type="button"
-              onClick={enableNotifications}
-              className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white"
-            >
-              通知を有効にする
-            </button>
-
-            {pushMessage && (
-              <p className="mt-3 text-sm text-blue-900">
-                {pushMessage}
+              <p className="mb-2 font-bold text-blue-900">
+                回答通知の設定
               </p>
-            )}
-          </div>
+
+              <p className="mb-3 text-sm text-blue-800">
+                先生から回答が届いたときに、この端末で通知を受け取れます。
+              </p>
+
+              <button
+                type="button"
+                onClick={enableNotifications}
+                className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white"
+              >
+                通知を有効にする
+              </button>
+
+              {pushMessage && (
+                <p className="mt-3 text-sm text-blue-900">
+                  {pushMessage}
+                </p>
+              )}
+            </div>
 
             <form onSubmit={submitQuestion}>
-
               <label className="mb-2 block font-semibold">
                 教科
               </label>
@@ -439,14 +449,12 @@ export default function Home() {
               >
                 {loading ? "投稿しています..." : "質問を投稿する"}
               </button>
-
             </form>
           </section>
         )}
 
         {tab === "list" && (
           <section>
-
             <h2 className="mb-4 text-xl font-bold">
               質問一覧
             </h2>
@@ -461,7 +469,6 @@ export default function Home() {
               </div>
             ) : (
               <div className="space-y-4">
-
                 {questions.map((q) => (
                   <article
                     key={q.id}
@@ -527,7 +534,6 @@ export default function Home() {
                     </div>
                   </article>
                 ))}
-
               </div>
             )}
           </section>
@@ -536,7 +542,6 @@ export default function Home() {
         <p className="mt-8 text-center text-xs text-slate-400">
           匿名質問箱
         </p>
-
       </div>
     </main>
   );
