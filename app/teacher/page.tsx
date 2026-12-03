@@ -42,6 +42,7 @@ export default function TeacherPage() {
   const [answerFiles, setAnswerFiles] = useState<Record<string, File[]>>({});
   const [editingIds, setEditingIds] = useState<string[]>([]);
   const [savingIds, setSavingIds] = useState<string[]>([]);
+  const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [role, setRole] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -312,6 +313,58 @@ export default function TeacherPage() {
     }
   }
 
+  async function deleteQuestion(questionId: string) {
+    const question = questions.find((item) => item.id === questionId);
+    if (!question) {
+      alert("質問が見つかりません。");
+      return;
+    }
+    if (savingIds.includes(questionId) || deletingIds.includes(questionId)) return;
+
+    const confirmed = window.confirm(
+      "この質問と回答、添付ファイルを削除します。この操作は元に戻せません。削除してよろしいですか？",
+    );
+    if (!confirmed) return;
+
+    setDeletingIds((current) => [...current, questionId]);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error("ログイン状態を確認できません。もう一度ログインしてください。");
+      }
+
+      const response = await fetch("/api/teacher/questions/delete", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ questionId }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.error ?? "質問を削除できませんでした。");
+      }
+
+      setQuestions((current) => current.filter((item) => item.id !== questionId));
+      setAnswerInputs((current) => {
+        const next = { ...current };
+        delete next[questionId];
+        return next;
+      });
+      setAnswerFiles((current) => {
+        const next = { ...current };
+        delete next[questionId];
+        return next;
+      });
+      setEditingIds((current) => current.filter((id) => id !== questionId));
+      setMessage("質問を削除しました。");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "質問の削除中にエラーが発生しました。");
+    } finally {
+      setDeletingIds((current) => current.filter((id) => id !== questionId));
+    }
+  }
   async function togglePublish(id: string, currentStatus: boolean) {
     const nextPublished = !currentStatus;
     const question = questions.find((item) => item.id === id);
@@ -568,7 +621,7 @@ export default function TeacherPage() {
                                     {fileName}
                                   </span>
 
-                                  <button
+                  <button
                                     onClick={() => void openAttachment(path)}
                                     className="shrink-0 rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white"
                                   >
@@ -703,6 +756,14 @@ export default function TeacherPage() {
                       </button>
                     </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void deleteQuestion(question.id)}
+                    disabled={isSaving || deletingIds.includes(question.id)}
+                    className="mt-4 w-full rounded-lg border border-red-300 py-3 font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {deletingIds.includes(question.id) ? "削除中..." : "質問を削除する"}
+                  </button>
                 </article>
               );
             })}
