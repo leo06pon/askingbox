@@ -120,6 +120,7 @@ export default function Home() {
 
     const questionId = crypto.randomUUID();
     const uploadedPaths: string[] = [];
+    let teacherNotificationMessage = "";
 
     // 通知先を登録するための本人確認トークン
     const notificationToken = pushSubscription
@@ -185,6 +186,27 @@ export default function Home() {
         );
       }
 
+      // 先生の端末へ、質問内容を含めない通知を送る
+      try {
+        const response = await fetch("/api/push/notify-teacher", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ questionId }),
+        });
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok || !result?.success) {
+          throw new Error(result?.error ?? "通知を送信できませんでした。");
+        }
+        if (!result.configured) {
+          teacherNotificationMessage = "先生用ページで通知を有効にすると、次回から通知が届きます。";
+        } else if (result.sent === 0 && !result.alreadyNotified) {
+          teacherNotificationMessage = "先生への通知が届かない場合があるため、先生用ページも確認してください。";
+        }
+      } catch (teacherNotificationError) {
+        console.error("先生への通知に失敗しました。", teacherNotificationError);
+        teacherNotificationMessage = "先生への通知が届かない場合があるため、先生用ページも確認してください。";
+      }
       // 質問の保存後に通知先を登録する
       if (notificationToken && pushSubscription) {
         try {
@@ -236,7 +258,7 @@ export default function Home() {
       }
 
       alert(
-        "質問を投稿しました！\n\n通知が届かない場合があるので、こまめに回答が来ているか確認してください。"
+        `質問を投稿しました！\n\n通知が届かない場合があるので、こまめに回答が来ているか確認してください。${teacherNotificationMessage ? `\n\n${teacherNotificationMessage}` : ""}`,
       );
 
       setTab("list");
@@ -455,9 +477,17 @@ export default function Home() {
 
         {tab === "list" && (
           <section>
-            <h2 className="mb-4 text-xl font-bold">
-              質問一覧
-            </h2>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-xl font-bold">質問一覧</h2>
+              <button
+                type="button"
+                onClick={() => void loadQuestions()}
+                disabled={loading}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700 disabled:opacity-50"
+              >
+                {loading ? "更新中..." : "更新"}
+              </button>
+            </div>
 
             {loading ? (
               <p>読み込み中...</p>

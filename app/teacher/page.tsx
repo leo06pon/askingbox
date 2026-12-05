@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { subscribeToPush } from "@/lib/push-client";
 
 type Question = {
   id: string;
@@ -47,6 +48,9 @@ export default function TeacherPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
+  const [refreshing, setRefreshing] = useState(false);
+  const [teacherPushMessage, setTeacherPushMessage] = useState("");
+  const [enablingTeacherPush, setEnablingTeacherPush] = useState(false);
 
   useEffect(() => {
     async function checkAccess() {
@@ -183,6 +187,68 @@ export default function TeacherPage() {
         error instanceof Error ? error.message : "接続できませんでした。";
       setMessage(`通知エラー：${reason}`);
       return null;
+    }
+  }
+
+  async function refreshQuestions() {
+    setRefreshing(true);
+    setMessage("");
+
+    const { data, error } = await supabase
+      .from("questions")
+      .select(
+        "id, subject, content, answer, status, created_at, answered_at, attachment_paths, answer_attachment_paths, is_published",
+      )
+      .order("answered_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setMessage("質問の取得に失敗しました：" + error.message);
+    } else {
+      const loadedQuestions = (data ?? []).map((question) => ({
+        ...question,
+        attachment_paths: question.attachment_paths ?? [],
+        answer_attachment_paths: question.answer_attachment_paths ?? [],
+      }));
+      setQuestions(sortQuestions(loadedQuestions));
+    }
+
+    setRefreshing(false);
+  }
+
+  async function enableTeacherNotifications() {
+    setEnablingTeacherPush(true);
+    setTeacherPushMessage("通知を設定しています...");
+
+    try {
+      const subscription = await subscribeToPush();
+      const { data: { session } } = await supabase.auth.getSession();
+
+      if (!session) {
+        throw new Error("ログイン状態を確認できません。もう一度ログインしてください。");
+      }
+
+      const response = await fetch("/api/push/teacher-subscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ subscription }),
+      });
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error ?? "通知を登録できませんでした。");
+      }
+
+      setTeacherPushMessage("この端末で新しい質問の通知を受け取れます。");
+    } catch (error) {
+      setTeacherPushMessage(
+        error instanceof Error ? error.message : "通知設定に失敗しました。",
+      );
+    } finally {
+      setEnablingTeacherPush(false);
     }
   }
 
@@ -477,7 +543,35 @@ export default function TeacherPage() {
           {role === "admin" ? "管理者" : "先生"}
         </p>
 
-        <h2 className="mb-4 text-xl font-bold">質問一覧</h2>
+        <section className="mb-6 rounded-xl bg-blue-50 p-4">
+          <p className="mb-2 font-bold text-blue-900">新しい質問の通知</p>
+          <p className="mb-3 text-sm text-blue-800">
+            この端末で通知を許可すると、新しい質問が届いたときにお知らせします。
+          </p>
+          <button
+            type="button"
+            onClick={() => void enableTeacherNotifications()}
+            disabled={enablingTeacherPush}
+            className="rounded-lg bg-blue-700 px-4 py-2 font-bold text-white disabled:opacity-50"
+          >
+            {enablingTeacherPush ? "設定中..." : "新しい質問の通知を有効にする"}
+          </button>
+          {teacherPushMessage && (
+            <p className="mt-3 text-sm text-blue-900">{teacherPushMessage}</p>
+          )}
+        </section>
+
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-bold">質問一覧</h2>
+          <button
+            type="button"
+            onClick={() => void refreshQuestions()}
+            disabled={refreshing}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-bold text-slate-700 disabled:opacity-50"
+          >
+            {refreshing ? "更新中..." : "更新"}
+          </button>
+        </div>
 
         {message && <p className="mb-4 text-red-600">{message}</p>}
 
